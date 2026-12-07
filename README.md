@@ -1,164 +1,158 @@
-# Анонимный чат: скелет «бот + приложение»
+# BaraChat — anonymous chat (Telegram bot + web app)
 
-Один сервер, одна очередь поиска на всех. Можно соединиться из Telegram с Telegram, из приложения с приложением и между ними. Новичка соединяем с тем, кто ждёт дольше всех.
+> 🇷🇺 Русская версия: [README.ru.md](README.ru.md)
 
-## Структура
+BaraChat is an anonymous one-to-one chat for Russian-speaking girls. A single Python server runs
+**one matchmaking queue for every platform**: someone on the Telegram bot can be matched with someone
+in the web app, and messages, photos, replies and edits go both ways.
+
+The core knows nothing about Telegram or the browser. Each platform is a small adapter, so a new
+client (for example a mobile app) can be added without touching the matching logic.
+
+## Features
+
+**Chat**
+- Cross-platform matching: Telegram ↔ Telegram, app ↔ app, Telegram ↔ app
+- Text, photos, videos, video notes, files, replies to a specific message and message edits, in both directions
+- Media unlocks only 60 seconds into a chat, to cut down on unsolicited pictures
+- Age rule: two adults can always be matched; if either user is under 18, both must be 19 or younger and at most 3 years apart
+- "Never match me with her again" after a chat, or `/block` during one
+
+**Safety and moderation**
+- Verification with a Telegram video note, checked by moderators
+- Reports go to a moderators' group with **Ban / Close** buttons
+- Rating: share of 👍 over the last 50 ratings, with an automatic flag when a user's rating gets very low
+- Bans, unbans and data wipe on request
+
+**Monetisation and growth**
+- Premium paid with **Telegram Stars**: plans, refunds, gifting premium to a chat partner, promo codes, time-limited sales
+- Rating filter: 50%+ for free users, 80%+ for premium users
+- Referral rewards and ad-source tracking through deep-link tags (`/start=tiktok`, …) with a `/sources` report
+- Broadcasts to all users, posting to the bot's channel, 10 achievements
+
+**Admin**
+- Web admin panel at `/admin`: overview, reports, user search, payments, promo codes and sales
+- Password login with a 10-minute lockout after 5 wrong attempts, 12-hour sessions, HTTP-only cookie
+- Admin commands in Telegram: `/stats`, `/sources`, `/broadcast`, `/user`, `/ban`, `/unban`, `/wipe`, `/givepremium`, `/refund`
+
+## Tech stack
+
+Python 3.11+, [aiogram 3](https://docs.aiogram.dev/) (Telegram), aiohttp (WebSocket server and admin
+panel), SQLite through aiosqlite, python-dotenv. The web client is a single vanilla JavaScript page.
+
+## Architecture
 
 ```
-main.py                  — запуск: ядро + Telegram-бот + сервер приложения
-core/                    — ЯДРО, ничего не знает о платформах
-  service.py             — поиск, следующий, стоп, жалоба, пересылка, бан, удаление
-  matcher.py             — очередь и пары + правило возраста
-  db.py                  — SQLite: users, bans, reports
-  media.py               — временное хранилище файлов для обмена TG ↔ приложение
-  models.py              — общее сообщение Msg/Media, uid вида "tg:123" / "app:abc"
-  texts.py, config.py
+main.py                  starts the core, the Telegram bot(s) and the web server in one process
+core/                    platform-independent logic
+  service.py             search, next, stop, report, forwarding, bans, premium, ratings
+  matcher.py             queue, pairs and the age rule
+  db.py                  SQLite: users, bans, reports, payments, settings
+  media.py               temporary media store for Telegram ↔ app transfers
+  models.py              shared message model; user ids look like "tg:123" or "app:abc"
+  achievements.py, texts.py, config.py
 adapters/
-  telegram_bot.py        — адаптер Telegram (aiogram)
-  app_ws.py              — адаптер приложения: WebSocket /ws, /upload, /media/<id>
-web/index.html           — клиент приложения (потом завернём в Capacitor → Android/iOS)
-tests/test_flow.py       — тест всей цепочки
+  telegram_bot.py        Telegram adapter (aiogram), plus optional verification and reports bots
+  app_ws.py              web app adapter: WebSocket /ws, /upload, /media/<id>
+  admin_web.py           admin panel at /admin
+web/
+  index.html             web app client
+  admin.html             admin panel UI
+tests/                   end-to-end tests of the main flows
 ```
 
-Чтобы добавить новую платформу, нужно написать адаптер с двумя методами, `deliver()` и `system()`, и зарегистрировать его в `main.py`. Ядро трогать не нужно.
+To add a platform, write an adapter with two methods, `deliver()` and `system()`, and register it in `main.py`.
 
-## Запуск на Windows
+## Installation
 
-1. Python 3.11+ (при установке поставь галочку «Add Python to PATH»).
-2. Скопируй `.env.example` в `.env`, впиши токен бота и свой ID.
-3. В PowerShell в папке проекта:
-   ```
-   py -m venv venv
-   venv\Scripts\activate
-   pip install -r requirements.txt
-   python main.py
-   ```
-4. Должно появиться:
-   - `Сервер приложения: http://localhost:8080`
-   - `Telegram-бот запущен`
+### 1. Requirements
 
-## Как проверить все 4 варианта
+- Python **3.11 or newer**. On Windows, tick **"Add python.exe to PATH"** in the installer.
+- A Telegram bot token from [@BotFather](https://t.me/BotFather).
+- Your Telegram user ID (send any message to [@userinfobot](https://t.me/userinfobot)).
 
-- **Приложение ↔ приложение:** открой http://localhost:8080 в двух браузерах (или в обычном окне и в режиме инкогнито).
-- **Бот ↔ бот:** два аккаунта Telegram.
-- **Бот ↔ приложение:** один в Telegram, второй в браузере. Отправь текст и фото в обе стороны.
-- **С телефона:** телефон должен быть в той же Wi-Fi сети, открой `http://IP-твоего-ПК:8080`. IP можно узнать командой `ipconfig`. Если не открывается, разреши Python в брандмауэре Windows.
+### 2. Get the code
 
-Подсказка: в одном браузере все вкладки считаются одним устройством. Для второго собеседника используй инкогнито или другой браузер.
+```bash
+git clone https://github.com/Ukipap/barachat.git
+cd barachat
+```
 
-## Веб-панель админа
+### 3. Create a virtual environment and install dependencies
 
-1. Впиши в `.env` длинный пароль: `ADMIN_PANEL_PASSWORD=...` и перезапусти.
-2. Открой `http://localhost:8080/admin` (на сервере — `https://твой-домен/admin`, только через HTTPS!).
-3. Там: 📊 обзор (пользователи, онлайн, премиум, звёзды, источники), 🚩 жалобы (забанить / закрыть),
-   👤 поиск пользователя (всё о ней + бан, разбан, премиум, удаление данных), ⭐ оплаты.
-- Защита: 5 неверных паролей — пауза 10 минут; сессия на 12 часов; cookie недоступна скриптам.
-- Видео из жалоб и кружки проверки в панели не показываются — они остаются в Telegram (так безопаснее).
+Windows (PowerShell):
 
-## Чат для жалоб
+```powershell
+py -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-1. Создай группу в Telegram (например «BaraChat — жалобы»), добавь туда бота и модераторов.
-2. Напиши в группе `/setreports` — готово, жалобы пойдут туда с кнопками «🚫 Забанить» / «✅ Закрыть».
-   Нажимать кнопки могут только модераторы (`MODERATOR_IDS` в `.env`) и админы.
-3. Пока чат не задан — жалобы приходят админам в личку.
+macOS / Linux:
 
-## Канал бота
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
 
-1. Создай канал в Telegram (например @barachat_news) и добавь бота админом с правом публиковать.
-2. Впиши в `.env`: `CHANNEL=@barachat_news` и перезапусти.
-3. Готово: ссылка в помощи и по `/channel`, напоминание после каждого 5-го диалога.
-4. Публиковать через бота: ответь `/post` на любое сообщение (текст, фото, видео) — оно уйдёт в канал.
-   Или просто `/post текст`.
+### 4. Configure
 
-## Больше не соединять
+Copy `.env.example` to `.env` and fill it in:
 
-После диалога в сообщении с оценкой — «🚫 Больше не соединять» (30 минут), во время диалога — `/block`
-(диалог сразу завершается). Работает в обе стороны: эти двое больше никогда не попадут друг на друга.
+| Variable | Required | What it is |
+|---|---|---|
+| `BOT_TOKEN` | yes* | Main bot token from @BotFather. Without it only the web app runs. |
+| `ADMIN_IDS` | yes | Your Telegram ID (comma-separated for several admins). |
+| `MODERATOR_IDS` | no | IDs of people who can check verifications and handle reports. |
+| `ADMIN_PANEL_PASSWORD` | no | Password for `/admin`. Empty means the panel is off. Use a long one. |
+| `REPORTS_CHAT_ID` | no | Group for reports. Or add the bot to a group and send `/setreports` there as an admin. |
+| `CHANNEL` | no | The bot's channel, e.g. `@barachat_news`. The bot must be an admin there. |
+| `CONTACT` | no | Contact shown in the privacy policy and `/paysupport`. |
+| `VERIFY_BOT_TOKEN`, `REPORTS_BOT_TOKEN` | no | Optional helper bots that deliver verifications and reports. |
+| `DB_PATH` | no | SQLite file, default `anonchat.db`. |
+| `WEB_HOST`, `WEB_PORT` | no | Web server address, default `0.0.0.0:8080`. |
+| `REQUIRE_VERIFICATION` | no | `0` turns verification off (handy for local testing). |
 
-## Ответы, правки, фото
+Matching rules, premium prices, rating thresholds and timers are in `core/config.py`.
 
-- Ответ на конкретное сообщение и редактирование своих сообщений работают между Telegram и приложением.
-  В приложении: нажми на сообщение → «ответить», на своё — ещё «✏️ Изменить».
-- Удаление повторить нельзя: Telegram не сообщает боту об удалённых сообщениях.
-- Фото, видео, кружки и файлы можно слать только через 60 секунд после начала диалога (`PHOTO_DELAY_SEC`).
+### 5. Run
 
-## Рейтинг и премиум
+```bash
+python main.py
+```
 
-- Рейтинг = % 👍 от всех оценок. При соединении видно «⭐ Рейтинг 96% (25 👍)»; меньше 5 оценок — «🌱 Новенькая».
-- Фильтр в `/settings`: «Все» / «⭐ 50%+» (бесплатно) / «⭐ 80%+ 💎» (премиум). Работает в обе стороны.
-  Новеньких фильтр пропускает — иначе им не набрать оценок.
-- Закончился премиум — фильтр 80% сам становится 50%. Пороги — в `core/config.py`.
-- Рейтинг считается по последним 50 оценкам — из плохого можно выбраться. `/rating` — свой рейтинг подробно.
-- Упал ниже 50% — бот один раз мягко подсказывает. Ниже 20% при 20+ оценках — «📉 Очень низкий рейтинг»
-  уходит в чат жалоб, решает модератор.
-
-## Премиум за Telegram Stars
-
-- Вкладка «💎 Премиум» в обычном меню (или `/premium`): статус, срок, покупка/продление, переключатель значка.
-- Тарифы в `core/config.py` → `PREMIUM_PLANS` (сейчас 7 дн. — 50 ⭐, 30 — 150 ⭐, 90 — 350 ⭐).
-- После оплаты — «🎉 Поздравляем с покупкой премиума!». Повторное уведомление о том же платеже не продлевает.
-- Значок «💎 У собеседницы премиум» по умолчанию выключен, включается в меню премиума.
-- Возврат: `/refund <charge_id>` (charge_id пишется в лог при каждой оплате) — звёзды вернутся, дни снимутся.
-- **Подарок собеседнице:** `/gift` во время диалога → выбрать 7 или 30 дней → оплата звёздами. Получательница
-  узнаёт только, что «одна из собеседниц» подарила. При возврате звёзды уходят той, кто платила.
-- **Промокоды:** создаются в админке → «🎟 Промо и акции» (код или случайный, дней премиума, лимит активаций,
-  срок). Девушка вводит `/promo КОД` (в приложении — «🎟 Промокод»). Один код — одна активация на человека.
-- **Акции:** там же — скидка 5–90% на N часов. Цены на премиум и подарки пересчитываются сами, в меню
-  появляется «🔥 Акция −50% до …». Объявить — через `/broadcast`.
-- Подарить премиум: `/givepremium tg:123 30`. `/paysupport` — обязательная по правилам Telegram команда
-  для вопросов по оплате (контакт берётся из `CONTACT` в `.env`).
-- Звёзды копятся на балансе бота; вывести их можно через @BotFather → Bot Settings → Payments / Stars
-  (через Fragment, условия вывода смотри там).
-- В приложении премиум виден и значок переключается, но купить пока можно только в Telegram-боте.
-
-## Приглашения, метки рекламы, рассылка
-
-- **Пригласить подругу:** `/invite` или кнопка в меню «💎 Премиум». Когда приглашённая впервые пообщается
-  (писали обе), обеим +3 дня премиума. Себя пригласить нельзя, считаются только новые, до 10 наград в месяц
-  (`REFERRAL_DAYS`, `REFERRAL_MAX_PER_MONTH` в `core/config.py`).
-- **Метки рекламы:** давай в каждую рекламу свою ссылку — `https://t.me/<бот>?start=tiktok`,
-  `...?start=kanal_podslushano` и т.д. (латиница, цифры, _). Запоминается первая метка человека.
-- **`/sources`** — по каждой метке: сколько пришли · пообщались хотя бы раз · вернулись (заходили 2+ дня).
-- **`/broadcast`** — рассылка всем пользователям Telegram: ответь командой на сообщение (текст, фото, видео)
-  или `/broadcast текст` → подтверди кнопкой → в конце отчёт (доставлено / заблокировали бота / ошибки).
-  Идёт в фоне, ~20 сообщений в секунду. Забаненным не отправляется.
-
-## Достижения
-
-10 достижений (`core/achievements.py` — там же можно добавить свои): диалоги, 👍 от собеседниц, сообщения,
-дни в чате, проверка. Диалог засчитывается, только если писали обе — перебором не накрутить.
-Новое достижение приходит сообщением; список с прогрессом — `/achievements` (в приложении — «🏅 Достижения»).
-
-## Админ-команды (в Telegram)
-
-`/stats` · `/sources` · `/broadcast` · `/user tg:123456` · `/givepremium tg:123456 30` · `/refund <charge_id>` · `/ban tg:123456` · `/ban app:abc…` · `/unban …` · `/wipe …` — удалить данные пользователя по его запросу
-
-ID нарушителя приходит в жалобе вместе с готовой командой.
-
-## Автотесты
+You should see:
 
 ```
+Сервер приложения: http://localhost:8080
+Telegram-бот запущен
+```
+
+### 6. Try it
+
+- **App ↔ app:** open http://localhost:8080 in a normal window and in an incognito window
+  (tabs of the same browser count as one device).
+- **Bot ↔ bot:** use two Telegram accounts.
+- **Bot ↔ app:** one person in Telegram, one in the browser, then send text and photos both ways.
+- **From a phone:** connect it to the same Wi-Fi and open `http://<your-PC-IP>:8080` (find the IP with `ipconfig`).
+  If it doesn't load, allow Python through Windows Firewall.
+- **Admin panel:** set `ADMIN_PANEL_PASSWORD`, restart, open http://localhost:8080/admin.
+
+## Running the tests
+
+Each test file runs on its own:
+
+```bash
 python tests/test_flow.py .
-python tests/test_verify.py .
 python tests/test_rating.py .
-python tests/test_forward.py .
-python tests/test_reports_chat.py .
-python tests/test_replies.py .
-python tests/test_tg_replies.py .
-python tests/test_achievements.py .
-python tests/test_rating_filter.py .
-python tests/test_rating_low.py .
 python tests/test_premium.py .
-python tests/test_referrals.py .
-python tests/test_admin.py .
-python tests/test_block_promo.py .
 ```
 
-## Ограничения скелета (будем закрывать по шагам)
+## Known limitations
 
-- Вход в приложение по ID устройства: если очистить данные браузера, получится новый аккаунт. Позже заменим на SMS или вход через Telegram.
-- Очередь и диалоги хранятся в памяти: после перезапуска все диалоги обрываются.
-- Стикеры из Telegram в приложении показываются эмодзи. Голосовые из приложения приходят в Telegram как аудиофайл.
-- Сервер на `http://`. Для публичного запуска нужен домен и HTTPS.
-- Проверки девушек и рангов ещё нет. Это следующие шаги.
-- Впиши свой контакт в `.env` → `CONTACT=@твой_ник` (его видят в политике и /paysupport).
+- Web app users are identified by a device ID: clearing browser data creates a new account.
+- The queue and active chats live in memory, so a restart ends all current chats.
+- Telegram stickers show as emoji in the app, and voice messages from the app arrive in Telegram as audio files.
+- Premium can be bought only in the Telegram bot for now.
+- For a public launch you need a domain and HTTPS (the admin panel especially).
