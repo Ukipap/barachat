@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BaraChat — админка</title>
+<style>
+  :root { --bg:#fbf7f9; --card:#fff; --accent:#e8558a; --soft:#ffe3ee; --text:#2b2230; --muted:#8a7d8f; --line:#f0e1e8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:18px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:18px; margin:0; }
+  nav { display:flex; gap:4px; flex:1; flex-wrap:wrap; }
+  nav button { background:none; border:0; padding:8px 12px; border-radius:10px; cursor:pointer; font:inherit; color:var(--muted); }
+  nav button.on { background:var(--soft); color:var(--text); font-weight:600; }
+  main { max-width:1100px; margin:0 auto; padding:22px; }
+  .hidden { display:none !important; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .num { font-size:28px; font-weight:700; }
+  .lbl { color:var(--muted); font-size:13px; margin-top:4px; }
+  h2 { font-size:16px; margin:26px 0 10px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:top; }
+  th { color:var(--muted); font-weight:500; background:#fdf9fb; }
+  button.act { font:inherit; font-size:13px; border:0; border-radius:9px; padding:7px 12px; cursor:pointer; background:var(--soft); }
+  button.act.danger { background:#e5484d; color:#fff; }
+  button.act.primary { background:var(--accent); color:#fff; }
+  .report { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  .report .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .report .head .who { flex:1; font-size:14px; }
+  .line { font-size:14px; padding:3px 0; }
+  .line .tag { font-size:12px; color:var(--muted); }
+  .bad { color:#c0392b; }
+  .pill { font-size:12px; padding:2px 8px; border-radius:20px; background:var(--soft); }
+  input, select { font:inherit; padding:9px 11px; border:1px solid #e3cbd5; border-radius:10px; background:#fff; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #login { max-width:340px; margin:12vh auto; }
+  #login h1 { font-size:22px; }
+  .err { color:#c0392b; font-size:14px; min-height:1em; margin-top:8px; }
+  .muted { color:var(--muted); font-size:13px; }
+  code { background:#f6eef2; padding:1px 5px; border-radius:6px; }
+</style>
+</head>
+<body>
+
+<div id="login" class="card hidden">
+  <h1>BaraChat 💜 админка</h1>
+  <div class="row"><input id="pw" type="password" placeholder="Пароль" style="flex:1" autofocus>
+    <button class="act primary" id="bLogin">Войти</button></div>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>BaraChat 💜</h1>
+    <nav>
+      <button data-tab="overview" class="on">📊 Обзор</button>
+      <button data-tab="reports">🚩 Жалобы <span id="openCount" class="pill"></span></button>
+      <button data-tab="user">👤 Пользователь</button>
+      <button data-tab="payments">⭐ Оплаты</button>
+      <button data-tab="promo">🎟 Промо и акции</button>
+    </nav>
+    <button class="act" id="bRefresh">↻ Обновить</button>
+    <button class="act" id="bLogout">Выйти</button>
+  </header>
+  <main>
+    <section id="overview">
+      <div class="grid" id="cards"></div>
+      <h2>Откуда приходят</h2>
+      <table><thead><tr><th>Метка</th><th>Пришли</th><th>Пообщались</th><th>Вернулись (2+ дня)</th></tr></thead>
+        <tbody id="sources"></tbody></table>
+      <p class="muted">Свои метки для рекламы: <code>https://t.me/&lt;бот&gt;?start=tiktok</code></p>
+    </section>
+
+    <section id="reports" class="hidden">
+      <div class="row" style="margin-bottom:14px">
+        <select id="repFilter"><option value="open">Открытые</option><option value="banned">Забаненные</option>
+          <option value="closed">Закрытые</option><option value="all">Все</option></select>
+      </div>
+      <div id="repList"></div>
+    </section>
+
+    <section id="user" class="hidden">
+      <div class="row"><input id="uid" placeholder="tg:123456 или app:… (или просто число)" style="flex:1">
+        <button class="act primary" id="bFind">Найти</button></div>
+      <div class="err" id="userErr"></div>
+      <div id="userBox" class="hidden">
+        <h2 id="uTitle"></h2>
+        <div class="grid" id="uCards"></div>
+        <h2>Действия</h2>
+        <div class="row">
+          <button class="act danger" data-act="ban">🚫 Забанить</button>
+          <button class="act" data-act="unban">Разбанить</button>
+          <input id="pDays" type="number" min="1" value="30" style="width:90px">
+          <button class="act" data-act="premium">💎 Дать премиум (дней)</button>
+          <button class="act" data-act="wipe">🗑 Удалить данные (по запросу)</button>
+        </div>
+        <h2>Оплаты</h2><div id="uPays"></div>
+        <h2>Жалобы на неё</h2><div id="uReps"></div>
+      </div>
+    </section>
+
+    <section id="promo" class="hidden">
+      <h2 style="margin-top:0">🏷 Акция на премиум</h2>
+      <div class="card">
+        <div id="saleState" style="margin-bottom:10px"></div>
+        <div class="row">
+          Скидка <input id="salePct" type="number" min="5" max="90" value="50" style="width:80px">%
+          на <input id="saleHours" type="number" min="1" value="48" style="width:80px"> часов
+          <button class="act primary" id="bSale">🔥 Запустить</button>
+          <button class="act" id="bSaleStop">Остановить</button>
+        </div>
+        <p class="muted">Скидка действует на премиум и подарки. Объяви её в боте: <code>/broadcast 🔥 −50% на премиум до воскресенья!</code></p>
+      </div>
+      <h2>🎟 Промокоды</h2>
+      <div class="card row">
+        Код <input id="pcCode" placeholder="пусто — случайный" style="width:170px">
+        дней премиума <input id="pcDays" type="number" min="1" value="7" style="width:70px">
+        активаций <input id="pcUses" type="number" min="1" value="100" style="width:90px">
+        действует дней <input id="pcValid" type="number" min="0" value="30" style="width:70px" title="0 — бессрочно">
+        <button class="act primary" id="bPromo">Создать</button>
+      </div>
+      <div class="err" id="promoErr"></div>
+      <table style="margin-top:12px"><thead><tr><th>Код</th><th>Дней</th><th>Использовано</th><th>Действует до</th><th>Статус</th><th></th></tr></thead>
+        <tbody id="promoList"></tbody></table>
+      <p class="muted">Девушка вводит код в боте: <code>/promo КОД</code>. Один код — одна активация на человека.</p>
+    </section>
+
+    <section id="payments" class="hidden">
+      <table><thead><tr><th>Дата</th><th>Кому</th><th>Платила</th><th>⭐</th><th>Дней</th><th>charge_id</th><th></th></tr></thead>
+        <tbody id="payList"></tbody></table>
+      <p class="muted">Возврат звёзд — командой <code>/refund charge_id</code> в боте.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = async (path, opts = {}) => {
+  const r = await fetch("/admin/api/" + path, { credentials: "same-origin", ...opts,
+    headers: { "Content-Type": "application/json", "X-Admin": "1", ...(opts.headers || {}) } });
+  if (r.status === 401) { showLogin(); throw new Error("нужно войти"); }
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+};
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const date = t => t ? new Date(t * 1000).toLocaleString("ru-RU") : "—";
+const card = (num, lbl) => `<div class="card"><div class="num">${esc(num)}</div><div class="lbl">${esc(lbl)}</div></div>`;
+
+function showLogin() { $("app").classList.add("hidden"); $("login").classList.remove("hidden"); }
+function showApp() { $("login").classList.add("hidden"); $("app").classList.remove("hidden"); loadAll(); }
+
+$("bLogin").onclick = async () => {
+  $("loginErr").textContent = "";
+  try { await post("login", { password: $("pw").value }); showApp(); }
+  catch (e) { $("loginErr").textContent = e.message.includes("too many") ? "Слишком много попыток, подожди 10 минут" : "Неверный пароль"; }
+};
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("bLogin").click(); });
+$("bLogout").onclick = async () => { await post("logout"); showLogin(); };
+$("bRefresh").onclick = () => loadAll();
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", s.id !== b.dataset.tab));
+});
+
+async function loadStats() {
+  const s = await api("stats");
+  const online = Object.entries(s.online_by_platform).map(([k, v]) => `${k}: ${v}`).join(", ") || "—";
+  $("cards").innerHTML = [
+    card(s.users, "пользователей"), card(s.active_today, "заходили сегодня"), card(s.in_chat, "сейчас в диалогах"),
+    card(s.searching, "сейчас в поиске"), card(s.verified, "прошли проверку ✅"), card(s.premium, "с премиумом 💎"),
+    card(s.reports_open, "открытых жалоб 🚩"), card(s.verifications_pending, "кружков ждут проверки"),
+    card(s.bans, "банов"), card(s.ratings, "оценок"), card(s.stars, "заработано ⭐"), card(online, "онлайн по платформам"),
+  ].join("");
+  $("openCount").textContent = s.reports_open || "";
+  $("sources").innerHTML = s.sources.map(x => `<tr><td>${esc(x.source)}</td><td>${x.total}</td><td>${x.talked}</td><td>${x.returned}</td></tr>`).join("")
+    || `<tr><td colspan="4" class="muted">пока никого</td></tr>`;
+}
+
+function reportHtml(r, actions = true) {
+  const system = r.reporter.startsWith("system:");
+  const lines = r.messages.map(m => {
+    const who = m.from === r.reported ? `<span class="bad">⚠️ нарушитель</span>` : "👤 жалобщица";
+    return `<div class="line">${who} <span class="tag">[${esc(m.kind)}]</span> ${esc(m.text || (m.tg_file_id || m.media_id ? "(медиа — смотри в чате жалоб в Telegram)" : ""))}</div>`;
+  }).join("") || `<div class="muted">сообщений не было</div>`;
+  const status = { open: "открыта", banned: "🚫 забанена", closed: "✅ закрыта" }[r.status] || r.status;
+  return `<div class="report"><div class="head">
+      <b>#${r.id}</b><span class="pill">${status}</span>
+      <span class="who">${system ? "🤖 " + esc(r.reporter) : "от " + esc(r.reporter)} → <b>${esc(r.reported)}</b> · ${date(r.created_at)}</span>
+      ${actions && r.status === "open" ? `<button class="act danger" onclick="repAct(${r.id},'ban')">🚫 Забанить</button>
+      <button class="act" onclick="repAct(${r.id},'close')">✅ Закрыть</button>` : ""}
+      <button class="act" onclick="openUser('${esc(r.reported)}')">👤</button>
+    </div>${lines}</div>`;
+}
+async function loadReports() {
+  const list = await api("reports?status=" + $("repFilter").value);
+  $("repList").innerHTML = list.map(r => reportHtml(r)).join("") || `<p class="muted">Жалоб нет 🎉</p>`;
+}
+window.repAct = async (id, action) => {
+  if (action === "ban" && !confirm("Забанить нарушительницу?")) return;
+  await post(`reports/${id}/${action}`); loadReports(); loadStats();
+};
+$("repFilter").onchange = loadReports;
+
+let currentUid = null;
+window.openUser = uid => { document.querySelector('nav button[data-tab="user"]').click(); $("uid").value = uid; findUser(); };
+async function findUser() {
+  $("userErr").textContent = ""; $("userBox").classList.add("hidden");
+  try {
+    const u = await api("user?uid=" + encodeURIComponent($("uid").value.trim()));
+    currentUid = u.uid;
+    $("uTitle").textContent = `${u.uid} ${u.banned ? "🚫 бан" : ""} ${u.online ? "🟢 онлайн" : ""}`;
+    $("uCards").innerHTML = [
+      card(u.age ?? "—", "возраст"), card(u.verified ? "✅" : "—", "проверка"),
+      card(u.rating_pct == null ? "🌱" : u.rating_pct + "%", "рейтинг"), card(`${u.likes}/${u.dislikes}`, "👍/👎 всего"),
+      card(u.reports, "жалоб на неё"), card(u.dialogs, "диалогов"), card(u.messages, "сообщений"),
+      card(u.achievements, "достижений"), card(u.premium_until > Date.now() / 1000 ? date(u.premium_until).split(",")[0] : "—", "премиум до"),
+      card(u.source || (u.referred_by ? "приглашение" : "—"), "откуда"), card(date(u.created_at).split(",")[0], "с нами с"),
+      card(u.active_days, "дней в чате"),
+    ].join("");
+    $("uPays").innerHTML = u.payments.length ? u.payments.map(p =>
+      `<div class="line">${date(p.created_at)} — ${p.stars} ⭐, ${p.days} дн. ${p.uid !== p.payer ? "(подарок)" : ""} ${p.refunded ? "↩ возвращён" : ""}</div>`).join("") : `<span class="muted">нет</span>`;
+    $("uReps").innerHTML = u.reports_against.map(r => reportHtml(r, false)).join("") || `<span class="muted">нет</span>`;
+    $("userBox").classList.remove("hidden");
+  } catch (e) { $("userErr").textContent = e.message.includes("not found") ? "Не найдена" : e.message; }
+}
+$("bFind").onclick = findUser;
+$("uid").addEventListener("keydown", e => { if (e.key === "Enter") findUser(); });
+document.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+  const action = b.dataset.act;
+  const ask = { ban: "Забанить?", wipe: "Удалить все данные этой пользовательницы? Это нельзя отменить." }[action];
+  if (ask && !confirm(ask)) return;
+  try { await post("user/action", { uid: currentUid, action, days: Number($("pDays").value) }); }
+  catch (e) { alert(e.message); return; }
+  if (action === "wipe") { $("userBox").classList.add("hidden"); } else { findUser(); }
+  loadStats();
+});
+
+async function loadPayments() {
+  const list = await api("payments");
+  $("payList").innerHTML = list.map(p => `<tr><td>${date(p.created_at)}</td><td>${esc(p.uid)}</td><td>${esc(p.payer || p.uid)}</td>
+    <td>${p.stars}</td><td>${p.days}</td><td><code>${esc(p.charge_id)}</code></td><td>${p.refunded ? "↩ возвращён" : ""}</td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">оплат пока нет</td></tr>`;
+}
+
+async function loadPromos() {
+  const { promos, sale } = await api("promos");
+  const prices = sale.premium.map(([d, p, b]) => `${d} дн. — ${p} ⭐${p !== b ? ` <s class="muted">${b}</s>` : ""}`).join(" · ");
+  $("saleState").innerHTML = sale.percent
+    ? `🔥 <b>Идёт акция −${sale.percent}%</b> до ${date(sale.until)}<br><span class="muted">Цены сейчас: ${prices}</span>`
+    : `Акции нет. Цены: ${prices}`;
+  $("promoList").innerHTML = promos.map(p => {
+    const expired = p.expires_at && p.expires_at < Date.now() / 1000, full = p.used >= p.max_uses;
+    const st = !p.active ? "выключен" : expired ? "истёк" : full ? "закончился" : "✅ активен";
+    return `<tr><td><code>${esc(p.code)}</code></td><td>${p.days}</td><td>${p.used} / ${p.max_uses}</td>
+      <td>${p.expires_at ? date(p.expires_at).split(",")[0] : "бессрочно"}</td><td>${st}</td>
+      <td><button class="act" onclick="togglePromo('${esc(p.code)}', ${p.active ? 0 : 1})">${p.active ? "Выключить" : "Включить"}</button></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="muted">промокодов пока нет</td></tr>`;
+}
+window.togglePromo = async (code, active) => { await post("promos/toggle", { code, active: !!active }); loadPromos(); };
+$("bPromo").onclick = async () => {
+  $("promoErr").textContent = ""; $("promoErr").style.color = "";
+  try {
+    const r = await post("promos", { code: $("pcCode").value, days: Number($("pcDays").value),
+      max_uses: Number($("pcUses").value), valid_days: Number($("pcValid").value) });
+    $("pcCode").value = ""; $("promoErr").style.color = "#1a7f37"; $("promoErr").textContent = `✅ Создан код ${r.code}`; loadPromos();
+  } catch (e) { $("promoErr").textContent = e.message.includes("exists") ? "Такой код уже есть" : "Проверь поля (код — латиница/цифры, до 32 символов)"; }
+};
+$("bSale").onclick = async () => {
+  try { await post("sale", { percent: Number($("salePct").value), hours: Number($("saleHours").value) }); loadPromos(); }
+  catch (e) { alert("Скидка от 5 до 90%, срок — больше 0 часов"); }
+};
+$("bSaleStop").onclick = async () => { await post("sale", { percent: 0 }); loadPromos(); };
+
+async function loadAll() { try { await Promise.all([loadStats(), loadReports(), loadPayments(), loadPromos()]); } catch (e) { console.warn(e); } }
+setInterval(() => { if (!$("app").classList.contains("hidden")) loadStats(); }, 30000);
+
+(async () => {
+  const me = await (await fetch("/admin/api/me", { credentials: "same-origin" })).json();
+  me.authed ? showApp() : showLogin();
+})();
+</script>
+</body>
+</html>

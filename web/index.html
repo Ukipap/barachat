@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Анонимный чат</title>
+<style>
+  :root { --bg:#fff6f9; --card:#fff; --accent:#e8558a; --accent2:#ffd3e2; --text:#2b2230; --muted:#8a7d8f; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .screen { display:none; height:100%; flex-direction:column; max-width:640px; margin:0 auto; }
+  .screen.active { display:flex; }
+  header { padding:14px 16px; font-weight:700; font-size:18px; display:flex; justify-content:space-between; align-items:center; }
+  header small { font-weight:400; color:var(--muted); font-size:13px; }
+  /* регистрация */
+  #setup { justify-content:center; padding:24px; gap:14px; }
+  #setup h1 { margin:0 0 6px; font-size:26px; }
+  #setup input[type=number] { font-size:18px; padding:12px; border-radius:12px; border:1px solid #e3cbd5; }
+  #setup label { display:flex; gap:8px; align-items:flex-start; font-size:14px; }
+  button { font:inherit; border:0; border-radius:12px; padding:12px 14px; cursor:pointer; background:var(--accent2); color:var(--text); }
+  button.primary { background:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .err { color:#c0392b; font-size:14px; min-height:1em; }
+  /* чат */
+  #log { flex:1; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:78%; padding:9px 12px; border-radius:16px; line-height:1.35; word-wrap:break-word; white-space:pre-wrap; }
+  .me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+  .them { align-self:flex-start; background:var(--card); border-bottom-left-radius:4px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .sys { align-self:center; color:var(--muted); font-size:13px; text-align:center; }
+  .rate { align-self:center; display:flex; gap:8px; align-items:center; font-size:14px; color:var(--muted); }
+  .rate button { padding:6px 14px; font-size:18px; }
+  .media { position:relative; display:block; margin-bottom:4px; }
+  .media img, .media video { max-width:100%; max-height:320px; border-radius:10px; display:block; }
+  .blurred img, .blurred video { filter: blur(28px); }
+  .blurred::after { content:"Нажми, чтобы открыть"; position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center; color:#fff; font-size:14px; text-shadow:0 1px 3px #000; cursor:pointer; }
+  .controls { display:flex; gap:6px; padding:6px 10px; }
+  .controls button { flex:1; }
+  .controls button.hidden { display:none; }
+  .composer { display:flex; gap:6px; padding:6px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .composer input[type=text] { flex:1; font-size:16px; padding:11px 12px; border-radius:12px; border:1px solid #e3cbd5; }
+  #file, #vFile { display:none; }
+  #replyBar { display:flex; gap:10px; align-items:center; padding:6px 14px; font-size:13px; color:var(--muted);
+    background:var(--card); border-top:1px solid #f0dbe4; }
+  #replyBar.hidden, #replyBar .hidden { display:none; }
+  #replyText { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .quote { font-size:12px; opacity:.75; border-left:3px solid currentColor; padding-left:6px; margin-bottom:4px;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:240px; }
+  .edited { opacity:.6; font-size:11px; }
+  .msg[data-id] { cursor:pointer; }
+  #verify { justify-content:center; padding:24px; gap:14px; }
+  #verify h1 { margin:0; font-size:26px; }
+  #vText { white-space:pre-wrap; line-height:1.45; }
+  .btnlike { display:block; text-align:center; border-radius:12px; padding:14px; cursor:pointer;
+    background:var(--accent); color:#fff; font-weight:600; }
+  .btnlike.disabled { opacity:.5; pointer-events:none; }
+  .hint { color:var(--muted); font-size:14px; min-height:1em; }
+  .profile { display:flex; gap:10px; align-items:center; padding:0 16px 6px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
+  .profile .hidden { display:none; }
+  .profile select { font:inherit; font-size:12px; border:1px solid #e3cbd5; border-radius:8px; padding:2px 4px; background:var(--card); }
+  button.link { background:none; padding:0; color:var(--accent); font-size:13px; text-decoration:underline; }
+</style>
+</head>
+<body>
+
+<div id="setup" class="screen">
+  <h1>Анонимный чат 💬</h1>
+  <div>Чат только для девушек. Без имён, без регистрации.</div>
+  <input id="age" type="number" min="13" max="99" placeholder="Сколько тебе лет?">
+  <label><input id="agree" type="checkbox"> <span>Я принимаю <a href="/privacy" target="_blank">политику конфиденциальности</a></span></label>
+  <button id="start" class="primary">Начать</button>
+  <div id="setupErr" class="err"></div>
+</div>
+
+<div id="verify" class="screen">
+  <h1>Проверка 📹</h1>
+  <div id="vText"></div>
+  <label id="vRecord" class="primary btnlike">📹 Записать видео
+    <input id="vFile" type="file" accept="video/*" capture="user">
+  </label>
+  <button id="vSkip">⏭ Пропустить пока</button>
+  <div id="vStatus" class="hint"></div>
+</div>
+
+<div id="chat" class="screen">
+  <header>Анонимный чат <small id="state">подключение…</small></header>
+  <div class="profile">
+    <span id="badge"></span>
+    <button id="bVerify" class="link hidden">Пройти проверку ✅</button>
+    <button id="bAch" class="link">🏅 Достижения</button>
+    <button id="bPromo" class="link">🎟 Промокод</button>
+    <button id="myRating" class="link" title="Подробнее о рейтинге"></button>
+    <span id="premWrap" class="hidden">💎 до <span id="premUntil"></span>
+      <label><input id="badgeOn" type="checkbox"> значок</label></span>
+    <span id="premBuy" class="hint">💎 Премиум — в Telegram-боте</span>
+    <select id="mr" title="Рейтинг собеседниц">
+      <option value="0">Все собеседницы</option>
+      <option value="50">⭐ 50%+</option>
+      <option value="80">⭐ 80%+ 💎</option>
+    </select>
+    <label id="ovWrap" class="hidden"><input id="ov" type="checkbox"> только с проверенными</label>
+  </div>
+  <div id="log"></div>
+  <div class="controls">
+    <button id="bSearch" class="primary">🔍 Найти собеседницу</button>
+    <button id="bCancel" class="hidden">❌ Остановить поиск</button>
+    <button id="bNext" class="hidden">⏭ Следующая</button>
+    <button id="bStop" class="hidden">⛔ Стоп</button>
+    <button id="bReport" class="hidden" title="Пожаловаться">🚩</button>
+  </div>
+  <div id="replyBar" class="hidden">
+    <span id="replyText"></span>
+    <button id="bEditMsg" class="link hidden">✏️ Изменить</button>
+    <button id="bCancelReply" class="link">✕</button>
+  </div>
+  <div class="composer">
+    <button id="bAttach" title="Фото/видео">📎</button>
+    <input id="file" type="file" accept="image/*,video/*,audio/*">
+    <input id="text" type="text" placeholder="Сообщение…" autocomplete="off">
+    <button id="bSend" class="primary">➤</button>
+  </div>
+</div>
+
+<script>
+// ---------- хранение на устройстве (может быть недоступно — тогда просто в памяти)
+const mem = {};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { mem[k] = v; } },
+};
+function newId() {
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
+}
+let deviceId = store.get("device_id");
+if (!deviceId) { deviceId = newId(); store.set("device_id", deviceId); }
+
+const $ = id => document.getElementById(id);
+const show = id => { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); $(id).classList.add("active"); };
+let ws = null, inChat = false, pendingHello = null;
+
+// ---------- лог сообщений
+function add(cls, text, mediaUrl, mime, id, replyTo) {
+  const el = document.createElement("div");
+  el.className = "msg " + cls;
+  if (id) { el.dataset.id = id; el.dataset.kind = mediaUrl ? "media" : "text"; }
+  if (replyTo) {
+    // цитата сообщения, на которое ответили
+    const src = $("log").querySelector(`.msg[data-id="${CSS.escape(replyTo)}"]`);
+    const q = document.createElement("div"); q.className = "quote";
+    q.textContent = src ? (src.querySelector(".t")?.textContent || "медиа") : "сообщение";
+    el.appendChild(q);
+  }
+  if (mediaUrl) {
+    const wrap = document.createElement("div");
+    wrap.className = "media" + (cls === "them" && /^(image|video)\//.test(mime || "") ? " blurred" : "");
+    let m;
+    if ((mime || "").startsWith("image/")) { m = document.createElement("img"); m.src = mediaUrl; }
+    else if ((mime || "").startsWith("video/")) { m = document.createElement("video"); m.src = mediaUrl; m.controls = true; m.playsInline = true; }
+    else if ((mime || "").startsWith("audio/")) { m = document.createElement("audio"); m.src = mediaUrl; m.controls = true; }
+    else { m = document.createElement("a"); m.href = mediaUrl; m.textContent = "📄 файл"; m.target = "_blank"; }
+    wrap.appendChild(m);
+    wrap.addEventListener("click", () => wrap.classList.remove("blurred"), { once: true });
+    el.appendChild(wrap);
+  }
+  const t = document.createElement("span"); t.className = "t"; t.textContent = text || "";
+  el.appendChild(t);
+  if (id) el.addEventListener("click", e => { if (!e.target.closest(".media")) pickMessage(el); });
+  $("log").appendChild(el);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+// ---------- ответы и правки
+let replyTo = null, editingId = null, seq = 0;
+const newCid = () => `c${++seq}`;
+function pickMessage(el) {
+  replyTo = el.dataset.id; editingId = null;
+  $("replyText").textContent = "↩ " + (el.querySelector(".t").textContent || "медиа").slice(0, 60);
+  // своё текстовое сообщение можно изменить
+  $("bEditMsg").classList.toggle("hidden", !(el.classList.contains("me") && el.dataset.kind === "text"));
+  $("replyBar").classList.remove("hidden"); $("text").focus();
+}
+function clearReply() { replyTo = null; editingId = null; $("replyBar").classList.add("hidden"); }
+function markEdited(id, text) {
+  const el = $("log").querySelector(`.msg[data-id="${CSS.escape(id)}"]`);
+  if (!el) return;
+  el.querySelector(".t").textContent = text;
+  if (!el.querySelector(".edited")) { const e = document.createElement("small"); e.className = "edited"; e.textContent = " изменено"; el.appendChild(e); }
+}
+function setState(t) { $("state").textContent = t; }
+const VERIFY_EVENTS = ["verify_rejected", "verify_limit", "verify_sent", "verify_pending", "verify_ok",
+  "verify_skipped", "already_verified", "verify_in_chat", "only_verified_locked"];
+function renderProfile(p) {
+  $("badge").textContent = p.verified ? "✅ Ты проверена" : (p.pending ? "⏳ Проверка ждёт модератора" : "⚪ Не проверена");
+  $("bVerify").classList.toggle("hidden", p.verified || p.pending);
+  $("ovWrap").classList.toggle("hidden", !p.verified);
+  $("ov").checked = !!p.only_verified;
+  $("mr").value = String(p.min_rating || 0);
+  $("premWrap").classList.toggle("hidden", !p.premium); $("premBuy").classList.toggle("hidden", !!p.premium);
+  if (p.premium) { $("premUntil").textContent = new Date(p.premium_until * 1000).toLocaleDateString("ru-RU"); $("badgeOn").checked = !!p.badge; }
+  $("myRating").textContent = p.rating == null ? "🌱 новенькая" : `⭐ ${p.rating}%`;
+}
+const stripTags = t => (t || "").replace(/<[^>]+>/g, "");
+function setVerifyBusy(busy, status) {
+  $("vRecord").classList.toggle("disabled", busy);
+  $("vStatus").textContent = status;
+}
+// показываем только кнопки, которые можно нажать сейчас: idle / searching / chat
+function setMode(mode) {
+  const visible = { idle: ["bSearch"], searching: ["bCancel"], chat: ["bNext", "bStop", "bReport"] }[mode];
+  ["bSearch", "bCancel", "bNext", "bStop", "bReport"].forEach(id => $(id).classList.toggle("hidden", !visible.includes(id)));
+}
+
+// ---------- соединение
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => {
+    const hello = { type: "hello", device_id: deviceId, ...(pendingHello || {}) };
+    ws.send(JSON.stringify(hello));
+  };
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.type === "status") {
+      if (d.status === "ok") { show("chat"); setState(inChat ? "в диалоге" : "онлайн"); }
+      else if (d.status === "need_verify") { show("verify"); setVerifyBusy(false, ""); }
+      else if (d.status === "banned") { show("chat"); setState("заблокирована"); add("sys", "🚫 Ты заблокирована за нарушение правил."); }
+      else show("setup");
+    } else if (d.type === "rating") {
+      add("sys", d.text);
+    } else if (d.type === "achievements") {
+      add("sys", d.text);
+    } else if (d.type === "profile") {
+      renderProfile(d);
+    } else if (d.type === "system" && d.event === "need_verify") {
+      show("verify"); $("vText").textContent = stripTags(d.text);
+      setVerifyBusy(d.text.includes("несколько раз"), "");
+    } else if (d.type === "system" && d.event === "rating_premium_only") {
+      add("sys", d.text); send({ type: "get_profile" });
+    } else if (d.type === "system" && VERIFY_EVENTS.includes(d.event)) {
+      // остальные события проверки — сообщением в чате; проверка не мешает общаться
+      show("chat"); add("sys", stripTags(d.text));
+      if (["verify_ok", "verify_sent", "verify_rejected", "verify_skipped"].includes(d.event)) send({ type: "get_profile" });
+    } else if (d.type === "system") {
+      if (["matched", "already_in_chat"].includes(d.event)) { inChat = true; setState("в диалоге"); setMode("chat"); }
+      if (d.event === "matched") {
+        // новый диалог: чистим ленту, но оставляем неотвеченные оценки прошлой собеседницы
+        const keep = [...$("log").querySelectorAll(".rate")].filter(e => e.querySelector("button"));
+        $("log").innerHTML = ""; keep.forEach(e => $("log").appendChild(e)); clearReply();
+      }
+      if (["partner_left", "ended", "reported", "deleted", "search_stopped", "not_in_chat"].includes(d.event)) { inChat = false; setState("онлайн"); setMode("idle"); }
+      if (["searching", "already_searching"].includes(d.event)) { setState("поиск…"); setMode("searching"); }
+      add("sys", d.text);
+    } else if (d.type === "message") {
+      add("them", d.text, d.media_url, d.mime, d.id, d.reply_to);
+    } else if (d.type === "edit") {
+      markEdited(d.id, d.text);
+    } else if (d.type === "rate") {
+      const el = document.createElement("div"); el.className = "rate"; el.dataset.dialog = d.dialog_id;
+      el.appendChild(document.createTextNode(d.text));
+      for (const [label, value] of [["👍", 1], ["👎", -1]]) {
+        const b = document.createElement("button"); b.textContent = label;
+        b.onclick = () => { send({ type: "rate", dialog_id: d.dialog_id, value }); el.textContent = "Спасибо за оценку! 💜 " + label; };
+        el.appendChild(b);
+      }
+      const rb = document.createElement("button"); rb.textContent = "🚩"; rb.title = "Пожаловаться";
+      rb.onclick = () => { if (confirm("Пожаловаться на прошлую собеседницу?")) { send({ type: "report", dialog_id: d.dialog_id }); el.remove(); } };
+      el.appendChild(rb);
+      const bb = document.createElement("button"); bb.textContent = "🚫"; bb.title = "Больше не соединять";
+      bb.onclick = () => { if (confirm("Больше не соединять с этой собеседницей?")) { send({ type: "block", dialog_id: d.dialog_id }); el.remove(); } };
+      el.appendChild(bb);
+      $("log").appendChild(el); $("log").scrollTop = $("log").scrollHeight;
+    } else if (d.type === "rated") {
+      // ответ сервера; при ok=false оценка уже была или устарела — ничего не делаем
+    } else if (d.type === "error") {
+      if ($("setup").classList.contains("active")) $("setupErr").textContent = d.text; else add("sys", "⚠️ " + d.text);
+    }
+  };
+  ws.onclose = () => { inChat = false; setMode("idle"); setState("переподключение…"); setTimeout(connect, 2000); };
+}
+const send = obj => ws && ws.readyState === 1 && ws.send(JSON.stringify(obj));
+
+// ---------- регистрация
+$("start").onclick = () => {
+  const age = parseInt($("age").value, 10);
+  if (!$("agree").checked) { $("setupErr").textContent = "Нужно принять политику."; return; }
+  if (!age) { $("setupErr").textContent = "Укажи возраст."; return; }
+  $("setupErr").textContent = "";
+  pendingHello = { privacy_accepted: true, age };
+  ws.close(); // переподключимся с данными регистрации
+};
+
+// ---------- кнопки
+$("bSearch").onclick = () => send({ type: "search" });
+$("bCancel").onclick = () => send({ type: "stop" });
+$("bNext").onclick = () => send({ type: "next" });
+$("bStop").onclick = () => send({ type: "stop" });
+$("bReport").onclick = () => { if (confirm("Пожаловаться на собеседницу? Диалог завершится.")) send({ type: "report" }); };
+function sendText() {
+  const t = $("text").value.trim();
+  if (!t) return;
+  if (editingId) {
+    send({ type: "edit", id: editingId, text: t }); markEdited(editingId, t);
+  } else {
+    const id = newCid();
+    send({ type: "message", text: t, id, reply_to: replyTo });
+    if (inChat) add("me", t, null, null, id, replyTo);
+  }
+  $("text").value = ""; clearReply();
+}
+$("bCancelReply").onclick = clearReply;
+$("bEditMsg").onclick = () => {
+  editingId = replyTo;
+  const el = $("log").querySelector(`.msg[data-id="${CSS.escape(editingId)}"]`);
+  $("text").value = el.querySelector(".t").textContent;
+  $("replyText").textContent = "✏️ Редактирование"; $("bEditMsg").classList.add("hidden"); $("text").focus();
+};
+$("bSend").onclick = sendText;
+$("text").addEventListener("keydown", e => { if (e.key === "Enter") sendText(); });
+$("bAttach").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; $("file").value = "";
+  if (!f) return;
+  if (!inChat) { add("sys", "Сначала найди собеседницу."); return; }
+  try {
+    const r = await fetch(`/upload?device_id=${deviceId}`, { method: "POST", headers: { "Content-Type": f.type }, body: f });
+    if (!r.ok) throw new Error(await r.text());
+    const { media_id } = await r.json();
+    const id = newCid();
+    send({ type: "message", media_id, id, reply_to: replyTo });
+    add("me", "", URL.createObjectURL(f), f.type, id, replyTo); clearReply();
+  } catch (err) { add("sys", "⚠️ Не удалось отправить файл: " + err.message); }
+};
+
+$("vSkip").onclick = () => send({ type: "skip_verify" });
+$("bAch").onclick = () => send({ type: "get_achievements" });
+$("bPromo").onclick = () => { const c = prompt("Промокод:"); if (c) send({ type: "promo", code: c.trim() }); };
+$("myRating").onclick = () => send({ type: "get_rating" });
+$("badgeOn").onchange = () => send({ type: "set_badge", value: $("badgeOn").checked });
+$("mr").onchange = () => send({ type: "set_min_rating", value: Number($("mr").value) });
+$("bVerify").onclick = () => send({ type: "start_verify" });
+$("ov").onchange = () => send({ type: "set_only_verified", value: $("ov").checked });
+$("vFile").onchange = async () => {
+  const f = $("vFile").files[0]; $("vFile").value = "";
+  if (!f) return;
+  setVerifyBusy(true, "Загружаю…");
+  try {
+    const r = await fetch(`/upload?device_id=${deviceId}&purpose=verify`, { method: "POST", headers: { "Content-Type": f.type || "video/mp4" }, body: f });
+    if (!r.ok) throw new Error(await r.text());
+    const { media_id } = await r.json();
+    send({ type: "verify", media_id });
+  } catch (err) { setVerifyBusy(false, "⚠️ Не удалось загрузить: " + err.message); }
+};
+
+show("chat");
+connect();
+</script>
+</body>
+</html>
